@@ -1,0 +1,664 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Strategy Game — plain JS</title>
+<style>
+  :root{
+    --bg:#0f1724; --panel:#0b1220; --muted:#94a3b8; --accent:#f59e0b;
+    --card:#111827; --danger:#b91c1c; --success:#16a34a;
+  }
+  *{box-sizing:border-box;font-family:Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;}
+  body{margin:0;background:linear-gradient(180deg,#071124 0%, #0b1220 100%);color:#e6eef8;min-height:100vh;display:flex;flex-direction:column}
+  .app {padding:14px; display:grid; gap:12px; grid-template-columns: 1fr; max-width:1200px; margin:0 auto; width:100%;}
+  .topbar{background:linear-gradient(90deg, rgba(12,18,28,.6), rgba(10,14,20,.6)); border:1px solid rgba(255,190,60,0.12); padding:12px; border-radius:10px; display:flex; justify-content:space-between; align-items:center;}
+  .title{display:flex;gap:12px;align-items:center}
+  .title h1{margin:0;font-size:20px;color:var(--accent)}
+  .dateBox{background:#0b1320;padding:6px 10px;border-radius:8px;font-weight:700}
+  .controls{display:flex;gap:8px;align-items:center}
+  .btn{background:#0f1726;border:1px solid rgba(255,255,255,0.04);color:#e6eef8;padding:8px 10px;border-radius:8px;cursor:pointer;font-weight:600}
+  .btn:hover{opacity:.95}
+  .btn.positive{background:linear-gradient(180deg,#064e3b,#075e4b);border-color:rgba(0,0,0,0.2)}
+  .btn.warn{background:linear-gradient(180deg,#7c2d12,#9a3412)}
+  .btn.small{padding:6px 8px;font-size:13px}
+  .gridMain{display:grid;grid-template-columns: 1.1fr 420px; gap:12px}
+  /* left column has map and logs bottom; right column has country & actions */
+  .mapCard{background:var(--panel); border-radius:10px; padding:12px; border:1px solid rgba(255,255,255,0.03)}
+  .mapTitle{color:var(--accent); font-weight:700; margin-bottom:8px}
+  .mapArea{position:relative;background:linear-gradient(180deg,#03203b,#04243f); height:480px; border-radius:8px; overflow:hidden; border:1px solid rgba(255,255,255,0.03)}
+  .province{position:absolute; transform:translate(-50%,-50%); cursor:pointer; transition:transform .12s}
+  .province:hover{transform:translate(-50%,-50%) scale(1.12)}
+  .provDot{width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;color:#111;border:2px solid rgba(255,255,255,0.12);box-shadow:0 6px 18px rgba(2,6,23,0.6)}
+  .provLabel{margin-top:6px;background:rgba(0,0,0,0.55);padding:3px 6px;border-radius:6px;font-size:12px;white-space:nowrap}
+  .infoCol{display:flex;flex-direction:column;gap:12px}
+  .card{background:var(--card);padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,0.03)}
+  .card h3{margin:0 0 8px 0;color:var(--accent)}
+  .statRow{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid rgba(255,255,255,0.02);font-size:14px}
+  .bar{height:12px;background:#0b1220;border-radius:999px; overflow:hidden}
+  .barInner{height:12px;border-radius:999px;background:linear-gradient(90deg,#22c55e,#16a34a)}
+  .gridActions{display:grid;grid-template-columns:1fr 1fr; gap:8px}
+  .diplomacyList{max-height:220px;overflow:auto;display:flex;flex-direction:column;gap:8px}
+  .dipItem{display:flex;justify-content:space-between;align-items:center;padding:8px;border-radius:8px;background:linear-gradient(180deg,rgba(255,255,255,0.02),transparent)}
+  .logs{display:grid;grid-template-columns:1fr 1fr; gap:12px}
+  .logBox{max-height:220px;overflow:auto;padding:8px;border-radius:8px;background:linear-gradient(180deg,rgba(255,255,255,0.02),transparent)}
+  .muted{color:var(--muted);font-size:13px}
+  .small{font-size:13px}
+  .center{display:flex;align-items:center;justify-content:center}
+  .warnPill{background:rgba(185,28,28,0.12);color:#ffb4b4;padding:6px 8px;border-radius:999px;font-weight:700}
+  .okPill{background:rgba(34,197,94,0.12);color:#b7f5d6;padding:6px 8px;border-radius:999px;font-weight:700}
+  .flexRow{display:flex;gap:8px;align-items:center}
+  footer{margin-top:8px;color:var(--muted);font-size:13px;text-align:center}
+  @media(max-width:980px){ .gridMain{grid-template-columns:1fr} .mapArea{height:420px} }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="topbar">
+    <div class="title">
+      <h1>МИРОВОЕ ГОСПОДСТВО</h1>
+      <div class="dateBox" id="dateBox">1936.01</div>
+    </div>
+    <div class="controls">
+      <div id="warPill" class="warnPill" style="display:none">ВОЙНА</div>
+      <div class="flexRow">
+        <button class="btn small" id="playPauseBtn">▶</button>
+        <button class="btn small" data-speed="1">1x</button>
+        <button class="btn small" data-speed="2">2x</button>
+        <button class="btn small" data-speed="4">4x</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="gridMain">
+    <div class="infoCol">
+      <div class="mapCard">
+        <div class="mapTitle">КАРТА МИРА</div>
+        <div class="mapArea" id="mapArea"></div>
+      </div>
+
+      <div class="logs" style="margin-top:8px">
+        <div class="card logBox" id="battleLogBox">
+          <h3>БОЕВОЙ ЛОГ</h3>
+          <div id="battleLog" class="muted">Нет боевых действий</div>
+        </div>
+        <div class="card logBox" id="eventsBox">
+          <h3>СОБЫТИЯ</h3>
+          <div id="eventsLog" class="muted">Нет событий</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="rightCol" style="display:flex;flex-direction:column;gap:12px">
+      <div class="card">
+        <h3 id="playerName">Германия</h3>
+        <div class="statRow"><div>Людские</div><div id="manpower">5.0М</div></div>
+        <div class="statRow"><div>Заводы</div><div id="factories">80</div></div>
+        <div class="statRow"><div>Дивизии</div><div id="divisions">50</div></div>
+        <div class="statRow"><div>Мощь</div><div id="power">150</div></div>
+
+        <div style="margin-top:8px">
+          <div class="small muted">Стабильность</div>
+          <div class="bar" style="margin-top:6px"><div id="stabilityBar" class="barInner" style="width:75%"></div></div>
+        </div>
+        <div style="margin-top:8px">
+          <div class="small muted">Поддержка войны</div>
+          <div class="bar" style="margin-top:6px"><div id="warSupportBar" class="barInner" style="width:60%"></div></div>
+        </div>
+
+        <div style="margin-top:10px" class="small muted">Ресурсы</div>
+        <div style="display:flex;gap:8px;margin-top:6px">
+          <div class="card small center" style="flex:1;"><div>⚙️ <span id="resSteel">1000</span></div></div>
+          <div class="card small center" style="flex:1;"><div>🛢️ <span id="resOil">300</span></div></div>
+          <div class="card small center" style="flex:1;"><div>✈️ <span id="resAlu">500</span></div></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>ЭКОНОМИКА</h3>
+        <div class="gridActions" style="margin-top:8px">
+          <button class="btn positive" id="buildBtn">Строить заводы (-500 рес, -30 ПС)</button>
+          <button class="btn" id="trainBtn">Обучить дивизии (-100K люд, -300 рес)</button>
+          <button class="btn" id="focusBalanced">Сбалансированная</button>
+          <button class="btn" id="focusMilitary">Военная</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>ВОЕННЫЕ ДЕЙСТВИЯ</h3>
+        <div style="display:flex;flex-direction:column;gap:8px">
+          <button class="btn warn" id="offensiveBtn">Начать наступление (-200 рес.)</button>
+          <div style="display:flex;gap:8px">
+            <button class="btn" id="recruitBtn">Усиленный призыв (-50 ПС)</button>
+            <button class="btn" id="mobilizeBtn">Всеобщая мобилизация (-200 ПС)</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>ДИПЛОМАТИЯ</h3>
+        <div class="diplomacyList" id="diplomacyList"></div>
+      </div>
+
+      <div class="card">
+        <h3>АКТИВНЫЕ ЭФФЕКТЫ</h3>
+        <div id="effectsArea" class="muted small">Нет активных эффектов</div>
+      </div>
+
+    </div>
+  </div>
+
+  <footer>Сохраните файл как <code>index.html</code> и откройте его в браузере. Сделано на чистом JavaScript — без сборки.</footer>
+</div>
+
+<script>
+/* ========= Game data & state ========== */
+const gameState = {
+  year: 1936, month: 1, isPaused: true, speed: 1, playerCountry: 'germany', selectedProvince: null
+};
+
+const provinces = {
+  // Germany
+  berlin: { name: 'Берлин', owner: 'germany', x: 520, y: 280, isCapital: true },
+  munich: { name: 'Мюнхен', owner: 'germany', x: 500, y: 320 },
+  hamburg: { name: 'Гамбург', owner: 'germany', x: 500, y: 250 },
+
+  // USSR
+  moscow: { name: 'Москва', owner: 'ussr', x: 720, y: 240, isCapital: true },
+  leningrad: { name: 'Ленинград', owner: 'ussr', x: 680, y: 200 },
+  stalingrad: { name: 'Сталинград', owner: 'ussr', x: 780, y: 320 },
+  kiev: { name: 'Киев', owner: 'ussr', x: 680, y: 320 },
+
+  // France
+  paris: { name: 'Париж', owner: 'france', x: 420, y: 320, isCapital: true },
+  marseille: { name: 'Марсель', owner: 'france', x: 440, y: 380 },
+
+  // UK
+  london: { name: 'Лондон', owner: 'uk', x: 380, y: 260, isCapital: true },
+  manchester: { name: 'Манчестер', owner: 'uk', x: 370, y: 240 },
+
+  // USA
+  washington: { name: 'Вашингтон', owner: 'usa', x: 180, y: 300, isCapital: true },
+  newyork: { name: 'Нью-Йорк', owner: 'usa', x: 200, y: 280 },
+  chicago: { name: 'Чикаго', owner: 'usa', x: 140, y: 280 },
+
+  // Japan
+  tokyo: { name: 'Токио', owner: 'japan', x: 900, y: 300, isCapital: true },
+  osaka: { name: 'Осака', owner: 'japan', x: 880, y: 320 }
+};
+
+const countries = {
+  germany: {
+    key:'germany', name:'Германия', manpower:5000000, factories:80, militaryPower:150, divisions:50, stability:75, warSupport:60,
+    resources:{steel:1000, oil:300, aluminum:500}, politicalPower:100, isPlayer:true, atWar:false, warTarget:null, color:'#8B4513'
+  },
+  ussr: {
+    key:'ussr', name:'СССР', manpower:12000000, factories:100, militaryPower:200, divisions:80, stability:60, warSupport:70,
+    resources:{steel:2000, oil:1500, aluminum:800}, politicalPower:80, isPlayer:false, atWar:false, warTarget:null, color:'#DC143C'
+  },
+  usa: {
+    key:'usa', name:'США', manpower:8000000, factories:150, militaryPower:180, divisions:60, stability:90, warSupport:40,
+    resources:{steel:2500, oil:2000, aluminum:1200}, politicalPower:120, isPlayer:false, atWar:false, warTarget:null, color:'#00008B'
+  },
+  uk: {
+    key:'uk', name:'Великобритания', manpower:4000000, factories:90, militaryPower:140, divisions:45, stability:85, warSupport:65,
+    resources:{steel:800, oil:500, aluminum:600}, politicalPower:100, isPlayer:false, atWar:false, warTarget:null, color:'#8B0000'
+  },
+  france: {
+    key:'france', name:'Франция', manpower:3500000, factories:70, militaryPower:120, divisions:40, stability:70, warSupport:55,
+    resources:{steel:700, oil:400, aluminum:450}, politicalPower:90, isPlayer:false, atWar:false, warTarget:null, color:'#000080'
+  },
+  japan: {
+    key:'japan', name:'Япония', manpower:6000000, factories:85, militaryPower:160, divisions:55, stability:80, warSupport:75,
+    resources:{steel:600, oil:200, aluminum:500}, politicalPower:85, isPlayer:false, atWar:false, warTarget:null, color:'#FFD700'
+  }
+};
+
+let wars = []; // {attacker, defender, attackerCasualties, defenderCasualties, duration, frontline}
+let militaryActions = { planning:false, recruitmentBoost:false, totalMobilization:false, defensiveBonus:false };
+let economicFocus = 'balanced';
+let battleLog = [];
+let events = [];
+
+/* ======= DOM refs ======= */
+const mapArea = document.getElementById('mapArea');
+const dateBox = document.getElementById('dateBox');
+const playPauseBtn = document.getElementById('playPauseBtn');
+const effectsArea = document.getElementById('effectsArea');
+const diplomacyList = document.getElementById('diplomacyList');
+const battleLogDiv = document.getElementById('battleLog');
+const eventsLogDiv = document.getElementById('eventsLog');
+const warPill = document.getElementById('warPill');
+
+const playerNameEl = document.getElementById('playerName');
+const manpowerEl = document.getElementById('manpower');
+const factoriesEl = document.getElementById('factories');
+const divisionsEl = document.getElementById('divisions');
+const powerEl = document.getElementById('power');
+const stabilityBar = document.getElementById('stabilityBar');
+const warSupportBar = document.getElementById('warSupportBar');
+const resSteel = document.getElementById('resSteel');
+const resOil = document.getElementById('resOil');
+const resAlu = document.getElementById('resAlu');
+
+const buildBtn = document.getElementById('buildBtn');
+const trainBtn = document.getElementById('trainBtn');
+const offensiveBtn = document.getElementById('offensiveBtn');
+const recruitBtn = document.getElementById('recruitBtn');
+const mobilizeBtn = document.getElementById('mobilizeBtn');
+
+const focusBalanced = document.getElementById('focusBalanced');
+const focusMilitary = document.getElementById('focusMilitary');
+
+/* ======= Helper functions ======= */
+function formatMonth(year,month){ return `${year}.${String(month).padStart(2,'0')}`; }
+function addEvent(text){
+  const stamp = formatMonth(gameState.year, gameState.month);
+  events.push(`${stamp}: ${text}`);
+  if(events.length>6) events.shift();
+  renderEvents();
+}
+function addBattle(text){
+  const stamp = formatMonth(gameState.year, gameState.month);
+  battleLog.push(`${stamp}: ${text}`);
+  if(battleLog.length>8) battleLog.shift();
+  renderBattleLog();
+}
+function rand(min,max){ return Math.floor(Math.random()*(max-min+1))+min; }
+
+/* ======= Rendering ======= */
+function renderMap(){
+  mapArea.innerHTML = '';
+  Object.entries(provinces).forEach(([key, p])=>{
+    const el = document.createElement('div');
+    el.className = 'province';
+    el.style.left = (p.x)+'px';
+    el.style.top = (p.y)+'px';
+    el.title = p.name + ' — ' + (countries[p.owner]?.name || '—');
+    el.dataset.key = key;
+
+    const dot = document.createElement('div');
+    dot.className = 'provDot';
+    dot.style.background = countries[p.owner]?.color || '#444';
+    dot.textContent = p.isCapital ? '★' : '●';
+    el.appendChild(dot);
+
+    const lbl = document.createElement('div');
+    lbl.className='provLabel';
+    lbl.textContent = p.name;
+    el.appendChild(lbl);
+
+    el.addEventListener('click', ()=>{
+      gameState.selectedProvince = key;
+      renderSidebarInfo();
+    });
+
+    mapArea.appendChild(el);
+  });
+}
+
+function renderDiplomacy(){
+  diplomacyList.innerHTML = '';
+  Object.entries(countries).forEach(([key, c])=>{
+    if(key === gameState.playerCountry) return;
+    const item = document.createElement('div');
+    item.className = 'dipItem';
+    if(c.atWar && c.warTarget === gameState.playerCountry) item.style.background = 'linear-gradient(180deg, rgba(185,28,28,0.12), transparent)';
+
+    const left = document.createElement('div');
+    left.innerHTML = `<div style="font-weight:700">${c.name}</div><div class="muted small">Сила: ${c.militaryPower} | Див: ${c.divisions}</div>`;
+    const right = document.createElement('div');
+
+    if(!countries[gameState.playerCountry].atWar && !c.atWar){
+      const btn = document.createElement('button');
+      btn.className='btn warn small';
+      btn.textContent='Война';
+      btn.addEventListener('click', ()=> declareWar(key));
+      right.appendChild(btn);
+    } else {
+      right.innerHTML = `<div class="small muted">${c.atWar ? 'Война' : ''}</div>`;
+    }
+
+    item.appendChild(left); item.appendChild(right);
+    diplomacyList.appendChild(item);
+  });
+}
+
+function renderSidebarInfo(){
+  const p = countries[gameState.playerCountry];
+  playerNameEl.textContent = p.name;
+  manpowerEl.textContent = (p.manpower/1000000).toFixed(1)+"М";
+  factoriesEl.textContent = p.factories;
+  divisionsEl.textContent = p.divisions;
+  powerEl.textContent = p.militaryPower;
+  stabilityBar.style.width = Math.floor(p.stability)+'%';
+  warSupportBar.style.width = Math.floor(p.warSupport)+'%';
+  resSteel.textContent = Math.floor(p.resources.steel);
+  resOil.textContent = Math.floor(p.resources.oil);
+  resAlu.textContent = Math.floor(p.resources.aluminum);
+
+  // effects
+  const active = [];
+  if(militaryActions.recruitmentBoost) active.push('📢 Усиленный призыв');
+  if(militaryActions.totalMobilization) active.push('🚨 Всеобщая мобилизация');
+  if(militaryActions.planning) active.push('⚔️ Наступление (планирование)');
+  if(economicFocus==='military') active.push('🎖️ Военная экономика: -20% производство');
+  if(economicFocus==='balanced') active.push('🔁 Сбалансированная экономика');
+  if(economicFocus==='civilian') active.push('🏭 Гражданская экономика: +30% производство');
+  effectsArea.textContent = active.length ? active.join(' • ') : 'Нет активных эффектов';
+
+  // war pill
+  const anyWar = Object.values(countries).some(c => c.atWar);
+  warPill.style.display = anyWar ? 'inline-block' : 'none';
+}
+
+function renderBattleLog(){ battleLogDiv.innerHTML = battleLog.length ? battleLog.map(s=>'<div style="padding:6px 0">'+s+'</div>').join('') : '<div class="muted">Нет боевых действий</div>'; }
+function renderEvents(){ eventsLogDiv.innerHTML = events.length ? events.map(s=>'<div style="padding:6px 0">'+s+'</div>').join('') : '<div class="muted">Нет событий</div>'; }
+
+/* ======= Game mechanics ======= */
+function declareWar(targetKey){
+  const player = countries[gameState.playerCountry];
+  const target = countries[targetKey];
+  if(player.atWar){ addEvent('Вы уже ведёте войну'); return; }
+  if(player.politicalPower < 150){ addEvent('Недостаточно политической силы (150)'); return; }
+
+  player.atWar = true; player.warTarget = targetKey; player.politicalPower -= 150;
+  target.atWar = true; target.warTarget = gameState.playerCountry;
+
+  wars.push({ attacker: gameState.playerCountry, defender: targetKey, attackerCasualties:0, defenderCasualties:0, duration:0, frontline:50 });
+  addEvent(`⚔️ ${player.name} объявила войну ${target.name}!`);
+  renderDiplomacy();
+  renderSidebarInfo();
+}
+
+function launchOffensive(){
+  const p = countries[gameState.playerCountry];
+  if(!p.atWar){ addEvent('Наступление доступно только в войне'); return; }
+  const total = p.resources.steel + p.resources.oil + p.resources.aluminum;
+  if(total < 200){ addEvent('Недостаточно ресурсов для наступления'); return; }
+  p.resources.steel = Math.max(0, p.resources.steel - 70);
+  p.resources.oil = Math.max(0, p.resources.oil - 70);
+  p.resources.aluminum = Math.max(0, p.resources.aluminum - 60);
+  militaryActions.planning = true;
+  addEvent('🎯 Запущено крупное наступление!');
+  renderSidebarInfo();
+  setTimeout(()=>{ militaryActions.planning = false; renderSidebarInfo(); }, 5000);
+}
+
+function toggleRecruitment(){
+  if(!militaryActions.recruitmentBoost){
+    const p = countries[gameState.playerCountry];
+    if(p.politicalPower < 50){ addEvent('Недостаточно политической силы (50)'); return; }
+    p.politicalPower -= 50;
+    militaryActions.recruitmentBoost = true;
+    addEvent('📢 Усиленный призыв активирован!');
+  } else {
+    militaryActions.recruitmentBoost = false;
+    addEvent('📢 Усиленный призыв отключён');
+  }
+  renderSidebarInfo();
+}
+
+function activateTotalMobilization(){
+  if(militaryActions.totalMobilization){ addEvent('Мобилизация уже активна'); return; }
+  const p = countries[gameState.playerCountry];
+  if(p.politicalPower < 200){ addEvent('Недостаточно политической силы (200)'); return; }
+  p.politicalPower -= 200;
+  p.manpower += 2000000;
+  p.stability = Math.max(20, p.stability - 15);
+  militaryActions.totalMobilization = true;
+  addEvent('🚨 Всеобщая мобилизация! +2,000,000 людских ресурсов');
+  renderSidebarInfo();
+}
+
+function changeEconomicFocus(f){
+  const p = countries[gameState.playerCountry];
+  if(p.politicalPower < 25){ addEvent('Недостаточно политической силы (25)'); return; }
+  p.politicalPower -= 25;
+  economicFocus = f;
+  addEvent(`💼 Экономика переключена: ${f}`);
+  renderSidebarInfo();
+}
+
+function buildInfrastructure(){
+  const p = countries[gameState.playerCountry];
+  const cost = 500;
+  const total = p.resources.steel + p.resources.oil + p.resources.aluminum;
+  if(total < cost || p.politicalPower < 30){ addEvent('Недостаточно ресурсов или политической силы'); return; }
+  p.factories += 3; p.politicalPower -= 30;
+  p.resources.steel = Math.max(0, p.resources.steel - 200);
+  p.resources.oil = Math.max(0, p.resources.oil - 150);
+  p.resources.aluminum = Math.max(0, p.resources.aluminum - 150);
+  addEvent('🏭 Построены новые заводы! +3 фабрики');
+  renderSidebarInfo(); renderDiplomacy();
+}
+
+function trainDivisions(){
+  const p = countries[gameState.playerCountry];
+  const manpowerCost = 100000;
+  const resourceCost = 300;
+  const total = p.resources.steel + p.resources.oil + p.resources.aluminum;
+  if(p.manpower < manpowerCost || total < resourceCost){ addEvent('Недостаточно людских ресурсов или материалов'); return; }
+  p.divisions += 5; p.militaryPower += 10; p.manpower -= manpowerCost;
+  p.resources.steel = Math.max(0, p.resources.steel - 100);
+  p.resources.oil = Math.max(0, p.resources.oil - 100);
+  p.resources.aluminum = Math.max(0, p.resources.aluminum - 100);
+  addEvent('🪖 Обучено 5 новых дивизий!');
+  renderSidebarInfo();
+}
+
+/* Battle tick */
+function simulateBattleTick(){
+  // iterate over copy to allow modifications
+  const warsCopy = [...wars];
+  warsCopy.forEach((war, idx)=>{
+    const attacker = countries[war.attacker];
+    const defender = countries[war.defender];
+    if(!attacker || !defender) return;
+
+    const attackerBonus = militaryActions.planning ? 1.3 : 1;
+    const defenderBonus = (defender.atWar && militaryActions.defensiveBonus) ? 1.3 : 1.2;
+
+    const attackerStrength = attacker.militaryPower * (attacker.stability/100) * (attacker.divisions/100) * attackerBonus;
+    const defenderStrength = defender.militaryPower * (defender.stability/100) * (defender.divisions/100) * defenderBonus;
+
+    const attackerWins = attackerStrength > defenderStrength * (0.7 + Math.random()*0.6);
+    let attackerLosses = rand(20000,60000);
+    let defenderLosses = rand(20000,60000);
+    let divisionsLost = { attacker: rand(1,3), defender: rand(1,3) };
+
+    if(attackerWins){
+      defenderLosses = Math.floor(defenderLosses*1.5);
+      divisionsLost.defender += 2;
+      war.frontline = Math.min(100, war.frontline + 5);
+      addBattle(`${attacker.name} прорвала оборону! Линия фронта: ${war.frontline}%`);
+    } else {
+      attackerLosses = Math.floor(attackerLosses*1.5);
+      divisionsLost.attacker += 2;
+      war.frontline = Math.max(0, war.frontline - 5);
+      addBattle(`${defender.name} удержала позиции! Линия фронта: ${war.frontline}%`);
+    }
+
+    // apply losses
+    attacker.manpower = Math.max(0, attacker.manpower - attackerLosses);
+    attacker.divisions = Math.max(10, attacker.divisions - divisionsLost.attacker);
+    attacker.militaryPower = Math.max(50, attacker.militaryPower - Math.floor(attackerLosses/15000));
+    attacker.stability = Math.max(20, attacker.stability - 1);
+    attacker.warSupport = Math.max(20, attacker.warSupport - (attackerWins?0:2));
+
+    defender.manpower = Math.max(0, defender.manpower - defenderLosses);
+    defender.divisions = Math.max(10, defender.divisions - divisionsLost.defender);
+    defender.militaryPower = Math.max(50, defender.militaryPower - Math.floor(defenderLosses/15000));
+    defender.stability = Math.max(20, defender.stability - 2);
+    defender.warSupport = Math.max(20, defender.warSupport - (attackerWins?2:0));
+
+    war.attackerCasualties += attackerLosses;
+    war.defenderCasualties += defenderLosses;
+    war.duration += 1;
+
+    // check end conditions
+    if(war.frontline >= 90 || defender.divisions <= 15){
+      // attacker wins
+      addEvent(`🏆 ПОБЕДА! ${attacker.name} разгромила ${defender.name}!`);
+      endWar(war.attacker, war.defender);
+      // remove war
+      wars = wars.filter(w => !(w.attacker === war.attacker && w.defender === war.defender));
+    } else if(war.frontline <= 10 || attacker.warSupport <= 25){
+      // attacker collapses -> defender wins
+      addEvent(`💔 ${attacker.name} вынуждена капитулировать перед ${defender.name}!`);
+      endWar(war.defender, war.attacker);
+      wars = wars.filter(w => !(w.attacker === war.attacker && w.defender === war.defender));
+    } else {
+      // update war in array
+      const idxInMain = wars.findIndex(w => w.attacker===war.attacker && w.defender===war.defender);
+      if(idxInMain>=0) wars[idxInMain] = war;
+    }
+  });
+
+  renderDiplomacy();
+  renderSidebarInfo();
+}
+
+/* endWar -> annexation of all provinces from loser to winner */
+function endWar(winnerKey, loserKey){
+  const winner = countries[winnerKey];
+  const loser = countries[loserKey];
+  if(!winner || !loser) return;
+
+  winner.atWar = false; winner.warTarget = null;
+  winner.factories += Math.floor(loser.factories*0.25);
+  winner.politicalPower += 100;
+
+  loser.atWar = false; loser.warTarget = null;
+  loser.militaryPower = Math.floor(loser.militaryPower*0.4);
+  loser.divisions = Math.floor(loser.divisions*0.5);
+  loser.stability = 25; loser.warSupport = 30;
+
+  // clear military actions
+  militaryActions = { planning:false, recruitmentBoost:false, totalMobilization:false, defensiveBonus:false };
+
+  // ANNEX ALL PROVINCES owned by loser
+  Object.keys(provinces).forEach(pk=>{
+    if(provinces[pk].owner === loserKey){
+      provinces[pk].owner = winnerKey;
+    }
+  });
+
+  addEvent(`🗺️ Территории ${loser.name} аннексированы ${winner.name}!`);
+  // clean up wars involving these countries
+  wars = wars.filter(w => w.attacker !== winnerKey && w.defender !== winnerKey && w.attacker !== loserKey && w.defender !== loserKey);
+  renderMap(); renderDiplomacy(); renderSidebarInfo();
+}
+
+/* Main tick: month update, resources, triggers */
+let tickCounter = 0;
+function mainTick(){
+  // advance month
+  gameState.month += 1;
+  if(gameState.month > 12){ gameState.month = 1; gameState.year += 1; }
+  dateBox.textContent = formatMonth(gameState.year, gameState.month);
+
+  // resource/regeneration
+  Object.keys(countries).forEach(k=>{
+    const c = countries[k];
+    const warPenalty = c.atWar ? 0.6 : 1;
+    let factoryBonus = 1;
+    if(k === gameState.playerCountry){
+      if(economicFocus === 'military') factoryBonus = 0.8;
+      if(economicFocus === 'civilian') factoryBonus = 1.3;
+    }
+    let manpowerGain = Math.floor(c.stability * 100);
+    if(k === gameState.playerCountry && militaryActions.recruitmentBoost) manpowerGain *= 2;
+    c.resources.steel += Math.floor(c.factories * 0.6 * warPenalty * factoryBonus);
+    c.resources.oil += Math.floor(c.factories * 0.4 * warPenalty * factoryBonus);
+    c.resources.aluminum += Math.floor(c.factories * 0.5 * warPenalty * factoryBonus);
+    c.manpower += manpowerGain;
+    c.politicalPower = Math.min(300, c.politicalPower + (c.stability / 25));
+    c.stability = Math.min(100, c.stability + (c.atWar ? 0 : 0.2));
+  });
+
+  // every 2 months run battle tick if wars exist
+  tickCounter++;
+  if(tickCounter % 2 === 0 && wars.length>0) simulateBattleTick();
+
+  // random events
+  if(Math.random() < 0.06){
+    const evs = ['🔬 Технологический прорыв','📈 Экономический рост','⚡ Забастовки рабочих','🤝 Дипломатическое сближение'];
+    addEvent(evs[rand(0,evs.length-1)]);
+  }
+
+  renderSidebarInfo();
+  renderDiplomacy();
+  renderMap();
+}
+
+/* ======= UI wiring ======= */
+playPauseBtn.addEventListener('click', ()=>{
+  gameState.isPaused = !gameState.isPaused;
+  playPauseBtn.textContent = gameState.isPaused ? '▶' : '⏸';
+});
+
+document.querySelectorAll('[data-speed]').forEach(btn=>{
+  btn.addEventListener('click', ()=> {
+    gameState.speed = Number(btn.dataset.speed);
+    document.querySelectorAll('[data-speed]').forEach(x=>x.classList.remove('btn','positive')); // reset
+    btn.classList.add('btn','positive');
+  });
+});
+
+// action buttons
+buildBtn.addEventListener('click', buildInfrastructure);
+trainBtn.addEventListener('click', trainDivisions);
+offensiveBtn.addEventListener('click', launchOffensive);
+recruitBtn.addEventListener('click', toggleRecruitment);
+mobilizeBtn.addEventListener('click', activateTotalMobilization);
+
+focusBalanced.addEventListener('click', ()=> changeEconomicFocus('balanced'));
+focusMilitary.addEventListener('click', ()=> changeEconomicFocus('military'));
+
+/* initial rendering */
+renderMap();
+renderDiplomacy();
+renderSidebarInfo();
+renderBattleLog();
+renderEvents();
+
+/* run loop */
+let mainInterval = null;
+function startLoop(){
+  if(mainInterval) clearInterval(mainInterval);
+  mainInterval = setInterval(()=>{
+    if(!gameState.isPaused){
+      // speed affects tick frequency: base 1000ms -> divide by speed
+      mainTick();
+    }
+  }, Math.floor(1000 / Math.max(1, gameState.speed)));
+}
+startLoop();
+
+/* ensure to update interval when speed changes or pause toggled */
+setInterval(() => {
+  // update interval if speed changed or paused toggled
+  // (simple approach: clear and re-create to respect new speed)
+  if(mainInterval){
+    clearInterval(mainInterval);
+    mainInterval = null;
+  }
+  mainInterval = setInterval(()=>{
+    if(!gameState.isPaused) mainTick();
+  }, Math.floor(1000 / Math.max(1, gameState.speed)));
+}, 800);
+
+/* small UI tweak: click province info shows owner name and highlights */
+mapArea.addEventListener('click', (e)=>{
+  const prov = e.target.closest('.province');
+  if(!prov) return;
+  const key = prov.dataset.key;
+  const p = provinces[key];
+  if(!p) return;
+  alert(`${p.name}\nВладелец: ${countries[p.owner].name}`);
+});
+
+</script>
+</body>
+</html>
